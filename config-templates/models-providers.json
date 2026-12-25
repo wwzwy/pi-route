@@ -1,0 +1,247 @@
+{
+  "$schema": "https://pi.dev/schemas/models.schema.json",
+  "providers": {
+    "qnaigc": {
+      "baseUrl": "https://api.qnaigc.com/v1",
+      "api": "openai-completions",
+      "apiKey": "$PI_KEY_QNAIGC",
+      "models": [
+        {
+          "id": "qiniu/conatus-free",
+          "name": "Conatus Free (qnaigc)",
+          "contextWindow": 1000000,
+          "maxTokens": 128000
+        }
+      ]
+    },
+    "bailian": {
+      "baseUrl": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+      "api": "openai-completions",
+      "apiKey": "$PI_KEY_BAILIAN",
+      "models": [
+        {
+          "id": "qwen3.6-flash",
+          "name": "qwen",
+          "contextWindow": 131072,
+          "maxTokens": 32768
+        }
+      ]
+    },
+    "internai": {
+      "baseUrl": "https://discovery-api.intern-ai.org.cn/v1",
+      "api": "openai-completions",
+      "apiKey": "$PI_KEY_INTERNAI",
+      "models": [
+        {
+          "id": "Sage-A1.5",
+          "name": "Sage A1.5 (intern-ai)",
+          "contextWindow": 524288,
+          "maxTokens": 32768
+        },
+        {
+          "id": "Sage-S2.1-Flash",
+          "name": "Sage S2.1 Flash (intern-ai)",
+          "contextWindow": 524288,
+          "maxTokens": 32768
+        }
+      ]
+    },
+    "wbfree": {
+      "baseUrl": "http://localhost:7864/v1",
+      "api": "openai-completions",
+      "apiKey": "$PI_KEY_WBFREE",
+      "models": [
+        {
+          "id": "hy4flash-free",
+          "name": "WB免费",
+          "reasoning": true,
+          "contextWindow": 1000000,
+          "maxTokens": 64000
+        }
+      ]
+    },
+    "wbpaid": {
+      "baseUrl": "http://localhost:7864/v1",
+      "api": "openai-completions",
+      "apiKey": "$PI_KEY_WBPAID",
+      "models": [
+        {
+          "id": "glm-5.3-flash",
+          "name": "WB积分",
+          "reasoning": true,
+          "contextWindow": 1000000,
+          "maxTokens": 200000
+        },
+        {
+          "id": "deepseek-v4.1-flash",
+          "name": "WB积分",
+          "reasoning": true,
+          "contextWindow": 1000000,
+          "maxTokens": 200000
+        },
+        {
+          "id": "hy4flash",
+          "name": "WB积分",
+          "reasoning": true,
+          "contextWindow": 1000000,
+          "maxTokens": 64000
+        }
+      ]
+    },
+    "newfree": {
+      "baseUrl": "http://localhost:3000/v1",
+      "api": "openai-completions",
+      "apiKey": "$PI_KEY_NEWFREE",
+      "models": [
+        {
+          "id": "Sage-A1.5",
+          "name": "NewAPI免费",
+          "contextWindow": 524288,
+          "maxTokens": 32768
+        }
+      ]
+    },
+    "a2afree": {
+      "baseUrl": "http://localhost:3065/v1",
+      "api": "openai-completions",
+      "apiKey": "$PI_KEY_A2AFREE",
+      "models": [
+        {
+          "id": "deepseek-v4.1-flash-1017",
+          "name": "A2A免费-officeace",
+          "reasoning": true,
+          "contextWindow": 1000000,
+          "maxTokens": 384000
+        },
+        {
+          "id": "DeepSeek-Flash",
+          "name": "A2A免费-qoder",
+          "reasoning": true,
+          "contextWindow": 1000000,
+          "maxTokens": 200000
+        },
+        {
+          "id": "glm-5.3-flash",
+          "name": "glm-5.3-flash",
+          "contextWindow": 1000000,
+          "maxTokens": 200000
+        },
+        {
+          "id": "auto",
+          "name": "auto",
+          "contextWindow": 200000,
+          "maxTokens": 64000
+        },
+        {
+          "id": "auto-fast",
+          "name": "auto-fast",
+          "contextWindow": 200000,
+          "maxTokens": 64000
+        },
+        {
+          "id": "glm-5.4",
+          "name": "glm-5.4",
+          "contextWindow": 200000,
+          "maxTokens": 64000
+        },
+        {
+          "id": "glm-5.3-flashx-legal",
+          "name": "glm-5.3-flashx-legal",
+          "contextWindow": 1000000,
+          "maxTokens": 200000
+        }
+      ]
+    },
+    "alimaaS": {
+      "baseUrl": "https://ws-dfc8ymnusq4926ng.cn-beijing.maas.aliyuncs.com/compatible-mode/v1",
+      "api": "openai-completions",
+      "apiKey": "$PI_KEY_ALIMAAS",
+      "models": [
+        {
+          "id": "qwen3-coder-flash",
+          "name": "阿里MaaS",
+          "reasoning": true,
+          "contextWindow": 1000000,
+          "maxTokens": 64000
+        },
+        {
+          "id": "qwen3-coder-flash-2025-07-28",
+          "name": "阿里MaaS",
+          "reasoning": true,
+          "contextWindow": 128000,
+          "maxTokens": 32000
+        },
+        {
+          "id": "qwen3.7-max",
+          "name": "阿里MaaS",
+          "reasoning": true,
+          "contextWindow": 1000000,
+          "maxTokens": 64000
+        },
+        {
+          "id": "qwen3.7-plus",
+          "name": "阿里MaaS",
+          "reasoning": true,
+          "contextWindow": 256000,
+          "maxTokens": 32000
+        },
+        {
+          "id": "glm-5.3-prime",
+          "name": "阿里MaaS",
+          "reasoning": true,
+          "contextWindow": 1000000,
+          "maxTokens": 32000
+        },
+        {
+          "id": "deepseek-v4-pro",
+          "name": "阿里MaaS",
+          "reasoning": true,
+          "contextWindow": 1000000,
+          "maxTokens": 64000
+        },
+        {
+          "id": "deepseek-v4.1-flash",
+          "name": "阿里MaaS",
+          "reasoning": true,
+          "contextWindow": 1000000,
+          "maxTokens": 64000
+        },
+        {
+          "id": "deepseek-v4.1-flash-1017",
+          "name": "阿里MaaS",
+          "reasoning": true,
+          "contextWindow": 1000000,
+          "maxTokens": 64000
+        },
+        {
+          "id": "kimi-k3.1-pro",
+          "name": "阿里MaaS",
+          "reasoning": true,
+          "contextWindow": 1000000,
+          "maxTokens": 64000
+        },
+        {
+          "id": "glm-5.3",
+          "name": "阿里MaaS",
+          "reasoning": true,
+          "contextWindow": 1000000,
+          "maxTokens": 64000
+        },
+        {
+          "id": "qwen3.6-flash",
+          "name": "阿里MaaS",
+          "reasoning": true,
+          "contextWindow": 1000000,
+          "maxTokens": 32000
+        },
+        {
+          "id": "qwen-plus",
+          "name": "阿里MaaS",
+          "reasoning": true,
+          "contextWindow": 1000000,
+          "maxTokens": 64000
+        }
+      ]
+    }
+  }
+}

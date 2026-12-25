@@ -1,0 +1,211 @@
+{
+  "_说明": "路由配置文件。enabled=false 的模型不参与路由；weight 用于加权选择；数组顺序=路线优先级。改完保存即生效（下次请求自动读取）。",
+  "_限流说明": "rateLimitPerMin 是该模型每分钟最多调用次数，防止薅太猛被封号；0=不限。",
+  "pools": {
+    "free": [
+      {
+        "provider": "wbfree",
+        "id": "hy4flash-free",
+        "tier": "免费",
+        "enabled": true,
+        "weight": 80,
+        "rateLimitPerMin": 0
+      },
+      {
+        "provider": "a2afree",
+        "id": "deepseek-v4.1-flash-1017",
+        "tier": "免费",
+        "enabled": true,
+        "weight": 20,
+        "rateLimitPerMin": 0
+      },
+      {
+        "provider": "a2afree",
+        "id": "DeepSeek-Flash",
+        "tier": "免费",
+        "enabled": true,
+        "weight": 30,
+        "rateLimitPerMin": 0
+      },
+      {
+        "provider": "newfree",
+        "id": "Sage-A1.5",
+        "tier": "免费",
+        "enabled": true,
+        "weight": 50,
+        "rateLimitPerMin": 0
+      },
+      {
+        "provider": "wbpaid",
+        "id": "deepseek-v4.1-flash",
+        "tier": "积分",
+        "enabled": true,
+        "weight": 5,
+        "rateLimitPerMin": 0,
+        "fallback": true
+      },
+      {
+        "provider": "alimaaS",
+        "id": "qwen3-coder-flash",
+        "tier": "免费",
+        "enabled": true,
+        "weight": 90,
+        "rateLimitPerMin": 10
+      },
+      {
+        "provider": "alimaaS",
+        "id": "qwen3-coder-flash-2025-07-28",
+        "tier": "免费",
+        "enabled": true,
+        "weight": 90,
+        "rateLimitPerMin": 10
+      },
+      {
+        "provider": "alimaaS",
+        "id": "qwen3.7-max",
+        "tier": "免费",
+        "enabled": true,
+        "weight": 90,
+        "rateLimitPerMin": 10
+      },
+      {
+        "provider": "alimaaS",
+        "id": "qwen3.7-plus",
+        "tier": "免费",
+        "enabled": true,
+        "weight": 90,
+        "rateLimitPerMin": 10
+      },
+      {
+        "provider": "alimaaS",
+        "id": "glm-5.3-prime",
+        "tier": "免费",
+        "enabled": true,
+        "weight": 90,
+        "rateLimitPerMin": 10
+      },
+      {
+        "provider": "alimaaS",
+        "id": "deepseek-v4-pro",
+        "tier": "免费",
+        "enabled": true,
+        "weight": 90,
+        "rateLimitPerMin": 10
+      },
+      {
+        "provider": "alimaaS",
+        "id": "deepseek-v4.1-flash",
+        "tier": "免费",
+        "enabled": true,
+        "weight": 90,
+        "rateLimitPerMin": 10
+      },
+      {
+        "provider": "alimaaS",
+        "id": "deepseek-v4.1-flash-1017",
+        "tier": "免费",
+        "enabled": true,
+        "weight": 90,
+        "rateLimitPerMin": 10
+      },
+      {
+        "provider": "alimaaS",
+        "id": "kimi-k3.1-pro",
+        "tier": "免费",
+        "enabled": true,
+        "weight": 90,
+        "rateLimitPerMin": 10
+      },
+      {
+        "provider": "alimaaS",
+        "id": "glm-5.3",
+        "tier": "免费",
+        "enabled": true,
+        "weight": 90,
+        "rateLimitPerMin": 10
+      },
+      {
+        "provider": "alimaaS",
+        "id": "qwen3.6-flash",
+        "tier": "免费",
+        "enabled": true,
+        "weight": 90,
+        "rateLimitPerMin": 10
+      },
+      {
+        "provider": "alimaaS",
+        "id": "qwen-plus",
+        "tier": "免费",
+        "enabled": true,
+        "weight": 90,
+        "rateLimitPerMin": 10
+      },
+      {
+        "provider": "a2afree",
+        "id": "glm-5.3-flash",
+        "tier": "免费",
+        "enabled": false,
+        "weight": 10,
+        "rateLimitPerMin": 5
+      },
+      {
+        "provider": "a2afree",
+        "id": "auto",
+        "tier": "免费",
+        "enabled": false,
+        "weight": 10,
+        "rateLimitPerMin": 5
+      },
+      {
+        "provider": "a2afree",
+        "id": "auto-fast",
+        "tier": "免费",
+        "enabled": false,
+        "weight": 10,
+        "rateLimitPerMin": 5
+      },
+      {
+        "provider": "a2afree",
+        "id": "glm-5.4",
+        "tier": "免费",
+        "enabled": false,
+        "weight": 10,
+        "rateLimitPerMin": 5
+      },
+      {
+        "provider": "a2afree",
+        "id": "glm-5.3-flashx-legal",
+        "tier": "免费",
+        "enabled": false,
+        "weight": 10,
+        "rateLimitPerMin": 5
+      }
+    ],
+    "plan": [
+      {
+        "provider": "wbpaid",
+        "id": "glm-5.3-flash",
+        "tier": "积分",
+        "enabled": true,
+        "weight": 100,
+        "rateLimitPerMin": 0
+      },
+      {
+        "provider": "wbpaid",
+        "id": "deepseek-v4.1-flash",
+        "tier": "积分",
+        "enabled": true,
+        "weight": 80,
+        "rateLimitPerMin": 0
+      },
+      {
+        "provider": "wbpaid",
+        "id": "hy4flash",
+        "tier": "积分",
+        "enabled": true,
+        "weight": 60,
+        "rateLimitPerMin": 0
+      }
+    ]
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "pi-route-pool",
+  "version": "1.4.3",
+  "private": true,
+  "description": "Pi 额度池路由系统：唯一入口 /route-config（查看/改权重/换密钥/清403/清熔断/工具箱）+ token 工具",
+  "type": "module",
+  "pi": {
+    "extensions": [
+      "./smart-router.ts",
+      "./sync-models.ts",
+      "./token-stats.ts"
+    ]
+  }
+}
