@@ -1,0 +1,19 @@
+# 依赖
+node_modules/
+
+# 插件运行期产生的备份（含路由配置历史，绝不上传）
+backup/
+*.bak
+
+# 日志与临时文件
+*.log
+*.tmp
+*.swp
+.DS_Store
+Thumbs.db
+
+# 本地私有配置（密钥/个人配置绝不上传）
+router-config.json
+models.json
+.env
+.env.*
