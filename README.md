@@ -1,6 +1,10 @@
 # pi-route-pool — Pi 额度池路由系统
 
-免费池跑小活、积分池跑规划。路由只在 Pi 层做，网关只当供应商。
+**先用大白话说清它是什么**：它不是「自动判断该花免费还是花积分」的调度器，
+而是**两个独立的池子，你自己选**。你在 `/model` 里选 `router/free`（免费池）
+还是 `router/plan`（积分池）；选了哪个，就只在那个池子里按权重挑模型、失败时
+在**同一个池子内**换下一个，不会自己跳到另一个池去。模型只负责「池内选谁」，
+「用免费还是用积分」这个决定始终在你手上。
 
 ## 功能（唯一入口：`/route-config`）
 
@@ -16,6 +20,7 @@
   🧹 禁用最近403模型    ← 原 /route-clear，扫描会话标记 7h 禁用
   🧽 自检清理幽灵模型   ← 清掉池里「目录已不存在」的模型（治 404 model_not_found）
   🔄 清空熔断          ← 原 /route-reset
+  ⚡ 一键启用禁用模型   ← 只把 enabled=false 的改回启用；disabledUntil/熔断不碰
   📦 工具箱            ← 同步模型 / 自检清理 / 🗑删除渠道 / 备份 / Token统计
   ✅ 完成退出
 ```
@@ -30,10 +35,10 @@
 
 ```
 工具箱（← 返回上级）
-  🔄 同步网关模型   → 选范围（全部/a2afree/newfree/wbfree/wbpaid/dry预览）
+  🔄 同步网关模型   → 选范围（全部/a2afree/wbfree/wbpaid/dry预览）
   🧽 自检清理幽灵模型 → 清目录里已不存在的池内模型
   🗑 删除渠道       → 选渠道 → 二次确认 → 从 models.json + 两个池移除
-  💾 备份池配置     → 备份 new-api db + agent2api + Pi 配置
+  💾 备份池配置     → 备份 agent2api + Pi 配置
   📊 Token 统计     → 选维度（总览/按模型/按提供方/按日期/全部/今天/去重）
   ← 返回
 ```
@@ -69,6 +74,7 @@
 ```
 /route-config show        查看路线
 /route-config reset       清空熔断
+/route-config enable-all  一键启用全部 enabled=false 的模型（不碰 disabledUntil/熔断）
 /route-config clear403    扫描 403 并临时禁用
 /route-config sweep       自检清理幽灵模型（别名 clean）
 /route-config add         新增渠道向导（填网址/key/模型，测试通过才写入）
@@ -81,7 +87,9 @@
 > 旧的 `/route`、`/route-reset`、`/route-clear`、`/sync-models`、`/sync-backup`、`/tokens`
 > 已全部移除，功能收进 `/route-config`。
 
-选模型：`/model` 里选 **router/free**（免费池）或 **router/plan**（积分池）。
+选模型（**这一步由你决定用哪个池**）：`/model` 里选 **router/free**（免费池）或 **router/plan**（积分池）。
+选完之后，路由只在该池内部挑具体模型；失败重试也只在该池内部换模型，
+**不会自动把免费池任务切到积分池、也不会把积分池任务降级到免费池**。
 
 ### 密钥与模型ID（已并入 /route-config）
 
@@ -114,23 +122,28 @@
 
 ## 核心机制
 
-- **加权随机路由**：`weight` 越大越常被选；`enabled=false` / `weight=0` 不参与
+- **加权随机路由**：只在当前选中的池子里按 `weight` 挑（`weight` 越大越常被选）；
+  `enabled=false` / `weight=0` 不参与。**不跨池**
+- **池内失败切换**：当前池里某个模型报错 → Pi 退避重试，路由在同一个池里排除刚失败的模型、换下一个；
+  整个池都不可用时直接报错，**不会自动去另一个池**
 - **熔断**：5 分钟内失败 2 次 → 禁用 10 分钟；成功即清零
 - **瞬时跳板**：失败过的模型 60 秒内不再被 retry 选中
-- **权重轮询**：30 秒内用过的模型降权 70%，避免热点
+- **权重轮询**：8 秒内用过的模型降权 25%，避免热点
 - **max_tokens 自动收窄**：请求前把 `max_tokens` 降到当前物理模型上限（治 400）
-- **错误可重试化**：403 quota / 400 参数错误改写为可重试措辞，Pi 自动换模型重跑（最多 3 次）
+- **错误可重试化**：403 quota / 400 参数错误改写为可重试措辞，Pi 在同池内自动换模型重跑
+  （重试次数由 Pi 的 `settings.retry.maxRetries` 控制，默认 3，本机已设 6）
 - **上游繁忙识别（busy/403）**：中文繁忙文案（「系统繁忙」「使用人数较多」「请稍后重试」）、
   `AutoClaw 上游请求失败`、`all_task_slots_busy`、`upstream_code: 810001` 等，
   本身不命中 Pi 的可重试正则（只认英文关键词与 429/5xx），会被判「不可重试」而直接报错。
   插件在 `message_end` 把它改写成 `provider returned an error [upstream-busy] …` →
-  Pi 自动退避重试；走 router 时下轮换模型，直连物理模型时原地重试
+  Pi 自动退避重试；走 router 时**在同池内**换模型，直连物理模型时原地重试
 - **临时禁用（disabledUntil）**：403 的模型只禁用不删除，写入 `router-config.json` 的
   `disabledUntil` 字段（ISO 时间），**7 小时后自动恢复**；到期后 60 秒内定时器自动清理
 - **渠道级快速熔断（pool guard）**：网关账号池整体挂掉（如 wb2api 返回
   `no_healthy_account` / `credential rejected` / `all accounts are temporarily unavailable`）→
   一次就把该渠道全部模型（free+plan 两池）标记 `disabledUntil`，**5 分钟**后自动恢复；
-  重试流量立刻切到其他渠道，避免对死池反复撞墙（重试风暴），也避免骚扰上游加重风控
+  重试流量立刻切到**同池内**其他渠道（不会跨池），避免对死池反复撞墙（重试风暴），
+  也避免骚扰上游加重风控
 - **单模型 503 冷却**：除渠道级特征以外的 503（如 `qwenwork_rate_limited`、上游瞬时过载）→
   只冷却报错的那个模型 `disabledUntil` **5 分钟**；判断顺序在渠道级之后，
   `no_healthy_account` 不会重复进这条；到期同享 60 秒定时器自动恢复
@@ -270,9 +283,10 @@ if (m) key = process.env[m[1]] ?? "";
 
 | 服务 | 端口 | 用途 | 数据目录 |
 |---|---|---|---|
-| New API | 127.0.0.1:3000 | 书生等 OpenAI 兼容渠道聚合 | `D:\manyAppdata\newapi\data`（挂载到容器 `/data`） |
 | Agent2API | 127.0.0.1:3065 | officeace/qoder 等免费池 | `D:\manyAppdata\agent2api\data` |
 | WorkBuddyManager | wb2api 17863 / Pi 17864 | WB 免费/积分 key | — |
+
+> 书生（`internai`）已直连官方 `discovery-api.intern-ai.org.cn`，不再走 New API 中转。
 
 没装这些服务时，把 `models.json` 里对应 provider 删掉、`router-config.json` 里对应条目删掉即可，其余池子照常用。
 
@@ -281,14 +295,12 @@ if (m) key = process.env[m[1]] ?? "";
 | 变量 | 默认 | 说明 |
 |---|---|---|
 | `PI_CODING_AGENT_DIR` | `D:\software\pi\agent` | Pi agent 目录（models.json / router-config.json / token-stats 输出） |
-| `PI_BACKUP_DIR` | `<PI_CODING_AGENT_DIR>/backup`（即 `D:\software\pi\agent\backup`） | 备份输出目录（随插件走，只保留最新 2 份） |
-| `PI_NEWAPI_DIR` | `D:\manyAppdata\newapi\data` | new-api 数据目录 |
 | `PI_AGENT2API_DIR` | `D:\manyAppdata\agent2api\data` | agent2api 数据目录 |
 
 ## 403 处置流程
 
 ```
-模型 403 → message_end 损到错误 → Pi 自动换模型重跑（不中断工作）
+模型 403 → message_end 捕到错误 → Pi 在**同一个池内**自动换模型重跑（不中断工作）
         → 面板选「🧹 禁用最近403模型」→ 扫描最近 3 个会话日志
         → 匹配到 router-config 的条目打上 disabledUntil（+7h）
         → 路由跳过这些模型，7 小时后自动恢复
