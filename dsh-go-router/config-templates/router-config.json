@@ -1,0 +1,429 @@
+{
+  "listen": "127.0.0.1:40124",
+  "dshGoChannelsFile": "/root/.dsh/dsh-go/agents/model-channels.json",
+  "upstreams": [
+    {
+      "id": "wb",
+      "baseUrl": "http://127.0.0.1:8792/v1",
+      "auth": {
+        "type": "bearer",
+        "tokenFile": "/root/.workbuddy-bridge-token"
+      },
+      "region": "cn"
+    }
+  ],
+  "pool": {
+    "virtualModel": "router/auto",
+    "mode": "weighted",
+    "entries": [
+      {
+        "upstream": "wb",
+        "model": "hy4.1-flash",
+        "enabled": true,
+        "weight": 2000
+      },
+      {
+        "upstream": "wb",
+        "model": "global:deepseek-v4.1-flash",
+        "enabled": true,
+        "weight": 800
+      },
+      {
+        "upstream": "wb",
+        "model": "global:hy4.1-flash",
+        "enabled": true,
+        "weight": 1800
+      },
+      {
+        "upstream": "wb",
+        "model": "global:kimi-k3.2-flash",
+        "enabled": true,
+        "weight": 2800
+      },
+      {
+        "upstream": "wb",
+        "model": "fast-model",
+        "enabled": false,
+        "weight": 80
+      },
+      {
+        "upstream": "wb",
+        "model": "balanced-model",
+        "enabled": false,
+        "weight": 80
+      },
+      {
+        "upstream": "wb",
+        "model": "deep-model",
+        "enabled": false,
+        "weight": 80
+      },
+      {
+        "upstream": "wb",
+        "model": "hy4std",
+        "enabled": false,
+        "weight": 80
+      },
+      {
+        "upstream": "wb",
+        "model": "hy4.1-flash-paid",
+        "enabled": false,
+        "weight": 80
+      },
+      {
+        "upstream": "wb",
+        "model": "deepseek-v4.1-flash",
+        "enabled": false,
+        "weight": 80
+      },
+      {
+        "upstream": "wb",
+        "model": "kimi-k3.2-flash",
+        "enabled": false,
+        "weight": 80
+      },
+      {
+        "upstream": "wb",
+        "model": "minimax-m4",
+        "enabled": false,
+        "weight": 80
+      },
+      {
+        "upstream": "wb",
+        "model": "qwen4-max",
+        "enabled": false,
+        "weight": 80
+      },
+      {
+        "upstream": "wb",
+        "model": "minimax-m4-highspeed",
+        "enabled": false,
+        "weight": 80
+      },
+      {
+        "upstream": "wb",
+        "model": "glm-5.4",
+        "enabled": false,
+        "weight": 80
+      },
+      {
+        "upstream": "wb",
+        "model": "glm-5.3",
+        "enabled": false,
+        "weight": 80
+      },
+      {
+        "upstream": "wb",
+        "model": "glm-5.3-flash",
+        "enabled": false,
+        "weight": 80
+      },
+      {
+        "upstream": "wb",
+        "model": "glm-5.2",
+        "enabled": false,
+        "weight": 80
+      },
+      {
+        "upstream": "wb",
+        "model": "space-bunny",
+        "enabled": false,
+        "weight": 80
+      },
+      {
+        "upstream": "wb",
+        "model": "minimax-m3.1-flash",
+        "enabled": false,
+        "weight": 80
+      },
+      {
+        "upstream": "wb",
+        "model": "kimi-k3.1-pro",
+        "enabled": false,
+        "weight": 80
+      },
+      {
+        "upstream": "wb",
+        "model": "kimi-k3-1",
+        "enabled": false,
+        "weight": 80
+      },
+      {
+        "upstream": "wb",
+        "model": "kimi-k2.8-preview",
+        "enabled": false,
+        "weight": 80
+      },
+      {
+        "upstream": "wb",
+        "model": "deepseek-v4-pro",
+        "enabled": false,
+        "weight": 80
+      },
+      {
+        "upstream": "wb",
+        "model": "step-5",
+        "enabled": false,
+        "weight": 80
+      },
+      {
+        "upstream": "wb",
+        "model": "mimo-v2.6-pro",
+        "enabled": false,
+        "weight": 80
+      },
+      {
+        "upstream": "wb",
+        "model": "global:fast-model",
+        "enabled": false,
+        "weight": 80
+      },
+      {
+        "upstream": "wb",
+        "model": "global:balanced-model",
+        "enabled": false,
+        "weight": 80
+      },
+      {
+        "upstream": "wb",
+        "model": "global:primary-model",
+        "enabled": false,
+        "weight": 80
+      },
+      {
+        "upstream": "wb",
+        "model": "global:hy4-preview",
+        "enabled": false,
+        "weight": 80
+      },
+      {
+        "upstream": "wb",
+        "model": "global:hy3",
+        "enabled": true,
+        "weight": 1000
+      },
+      {
+        "upstream": "wb",
+        "model": "global:deepseek-v4.1-flash-sg",
+        "enabled": false,
+        "weight": 80
+      },
+      {
+        "upstream": "wb",
+        "model": "global:gpt-6-astra",
+        "enabled": false,
+        "weight": 80
+      },
+      {
+        "upstream": "wb",
+        "model": "global:gpt-6.1-sol",
+        "enabled": false,
+        "weight": 80
+      },
+      {
+        "upstream": "wb",
+        "model": "global:gpt-6-sol",
+        "enabled": false,
+        "weight": 80
+      },
+      {
+        "upstream": "wb",
+        "model": "global:gpt-6-luna",
+        "enabled": false,
+        "weight": 80
+      },
+      {
+        "upstream": "wb",
+        "model": "global:gpt-5.6-sol",
+        "enabled": false,
+        "weight": 80
+      },
+      {
+        "upstream": "wb",
+        "model": "global:gpt-5.6-terra",
+        "enabled": false,
+        "weight": 80
+      },
+      {
+        "upstream": "wb",
+        "model": "global:gpt-5.6-luna",
+        "enabled": false,
+        "weight": 80
+      },
+      {
+        "upstream": "wb",
+        "model": "global:gpt-5.5",
+        "enabled": false,
+        "weight": 80
+      },
+      {
+        "upstream": "wb",
+        "model": "global:gpt-5.4",
+        "enabled": false,
+        "weight": 80
+      },
+      {
+        "upstream": "wb",
+        "model": "global:grok-4.7",
+        "enabled": false,
+        "weight": 80
+      },
+      {
+        "upstream": "wb",
+        "model": "global:gemini-3.8-flash",
+        "enabled": false,
+        "weight": 80
+      },
+      {
+        "upstream": "wb",
+        "model": "global:glm-5.3-flash",
+        "enabled": false,
+        "weight": 80
+      },
+      {
+        "upstream": "wb",
+        "model": "global:glm-5.3",
+        "enabled": false,
+        "weight": 80
+      },
+      {
+        "upstream": "wb",
+        "model": "global:glm-5.2",
+        "enabled": false,
+        "weight": 80
+      },
+      {
+        "upstream": "wb",
+        "model": "global:minimax-m3.1-flash",
+        "enabled": false,
+        "weight": 80
+      },
+      {
+        "upstream": "wb",
+        "model": "global:kimi-k3.1-pro",
+        "enabled": false,
+        "weight": 80
+      },
+      {
+        "upstream": "wb",
+        "model": "global:kimi-k3.1-pro-highspeed",
+        "enabled": false,
+        "weight": 80
+      },
+      {
+        "upstream": "wb",
+        "model": "global:kimi-k3",
+        "enabled": false,
+        "weight": 80
+      },
+      {
+        "upstream": "wb",
+        "model": "global:max-model",
+        "enabled": false,
+        "weight": 80
+      },
+      {
+        "upstream": "wb",
+        "model": "global:hy4std",
+        "enabled": false,
+        "weight": 80
+      },
+      {
+        "upstream": "wb",
+        "model": "global:hy4.1-flash-paid",
+        "enabled": false,
+        "weight": 80
+      },
+      {
+        "upstream": "wb",
+        "model": "global:gpt-6.3-astra",
+        "enabled": false,
+        "weight": 80
+      },
+      {
+        "upstream": "wb",
+        "model": "global:gpt-6.2-astra",
+        "enabled": false,
+        "weight": 80
+      },
+      {
+        "upstream": "wb",
+        "model": "global:gpt-6.2-sol",
+        "enabled": false,
+        "weight": 80
+      },
+      {
+        "upstream": "wb",
+        "model": "global:gpt-6.1-terra",
+        "enabled": false,
+        "weight": 80
+      },
+      {
+        "upstream": "wb",
+        "model": "global:gemini-4-carbon",
+        "enabled": false,
+        "weight": 80
+      },
+      {
+        "upstream": "wb",
+        "model": "global:gemini-4-neon",
+        "enabled": false,
+        "weight": 80
+      },
+      {
+        "upstream": "wb",
+        "model": "global:gemini-helium",
+        "enabled": false,
+        "weight": 80
+      },
+      {
+        "upstream": "wb",
+        "model": "global:gemini-4-hydrogen",
+        "enabled": false,
+        "weight": 80
+      },
+      {
+        "upstream": "wb",
+        "model": "global:gemini-4-argon",
+        "enabled": false,
+        "weight": 80
+      },
+      {
+        "upstream": "wb",
+        "model": "global:glm-5.4",
+        "enabled": false,
+        "weight": 80
+      },
+      {
+        "upstream": "wb",
+        "model": "global:minimax-m4",
+        "enabled": false,
+        "weight": 80
+      },
+      {
+        "upstream": "wb",
+        "model": "global:qwen4-max",
+        "enabled": false,
+        "weight": 80
+      },
+      {
+        "upstream": "wb",
+        "model": "global:step-5",
+        "enabled": false,
+        "weight": 80
+      }
+    ]
+  },
+  "failure": {
+    "skipSeconds": 1,
+    "circuitBreaker": {
+      "windowMinutes": 5,
+      "threshold": 2,
+      "openMinutes": 0.05
+    }
+  },
+  "recentPenalty": {
+    "seconds": 8,
+    "discount": 0.25
+  }
+}
