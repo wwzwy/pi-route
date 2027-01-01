@@ -9,7 +9,11 @@
         "type": "bearer",
         "tokenFile": "/root/.workbuddy-bridge-token"
       },
-      "region": "cn"
+      "region": "cn",
+      "channelWrap": {
+        "enabled": true,
+        "identityHeaders": true
+      }
     }
   ],
   "pool": {
@@ -425,5 +429,9 @@
   "recentPenalty": {
     "seconds": 8,
     "discount": 0.25
+  },
+  "modelEfforts": {
+    "hy4.1-flash": { "supportedEfforts": ["high"], "defaultEffort": "high" },
+    "global:deepseek-v4.1-flash": { "supportedEfforts": ["low", "high", "max"], "defaultEffort": "high" }
   }
 }

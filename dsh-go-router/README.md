@@ -28,6 +28,10 @@
 | 流式转发 | SSE 逐块透传不缓冲；只改 `chat.completion.chunk` 顶层 `model` |
 | 能力类 400 | 含 `reasoning effort` / `UNSUPPORTED_REASONING` / `does not support` → 自动换下一个 |
 | 流已开始后的失败 | 不再重试，干净收尾并记 `stream_broken` |
+| 思考强度适配 | 按 `modelEfforts` 声明的 `supportedEfforts` 自动回落最近档；`/v1/models` 暴露各模型真实档位 |
+| 工具消息清洗 | `sanitize-tools.mjs` 修 tool_calls / tool 结果断序，治上游 11148 |
+| 渠道闸门适配 | `channel-wrap.mjs` 发前改写指纹 + 身份头，被 11128 拦时按救援阶梯重试 |
+| 配置安全 | `tmp+rename` 原子写 + 串行写队列；sync 合并式写回；state 定期清理；上游 fetch 120s 超时 |
 
 ## 链路
 
@@ -43,8 +47,10 @@ agent（如反重力 agy）→ dsh-go 网关（只是「路」，不挑模型）
 
 | 文件 | 说明 |
 |---|---|
-| `router.mjs` | 单文件 Node 服务（零第三方依赖，node 18+）。端点：`GET /v1/models`、`POST /v1/chat/completions`、`GET /status`、`POST /sync-models`、`GET/POST /admin`（按钮管理面板）、`GET /admin/dshgo`（读 dsh-go 已配通道清单） |
-| `ensure-router.mjs` | 看门狗：30s 探活 `/status`，死了 detached 拉起 |
+| `router.mjs` | Node 服务（零第三方依赖，node 18+）。端点：`GET /v1/models`、`POST /v1/chat/completions`、`GET /status`、`POST /sync-models`、`GET/POST /admin`（按钮管理面板）、`GET /admin/dshgo`（读 dsh-go 已配通道清单） |
+| `channel-wrap.mjs` | 11128 渠道闸门：发前改写指纹句式 + 中性头 + 身份头，被拦时三级救援重试 |
+| `sanitize-tools.mjs` | 清洗 OpenAI 消息中 tool_calls / tool 配对断序（治 11148），合法消息零副作用 |
+| `ensure-router.mjs` | 双守看门狗：30s 探活路由 40124 + WB 桥 8792，死了 detached 拉起，45s 冷却防重复 spawn |
 | `config-templates/router-config.json` | 配置模板（不含密钥，只含 tokenFile 路径） |
 
 运行时另生成 `router-state.json`（失败计数/熔断/最近使用）与 `router.log.jsonl`（挑选/切换/冷却日志）。
@@ -53,7 +59,7 @@ agent（如反重力 agy）→ dsh-go 网关（只是「路」，不挑模型）
 
 1. 把本目录放到 `/root/router-gw/`：
    ```sh
-   mkdir -p /root/router-gw && cp dsh-go-router/router.mjs dsh-go-router/ensure-router.mjs /root/router-gw/
+   mkdir -p /root/router-gw && cp dsh-go-router/*.mjs /root/router-gw/
    cp dsh-go-router/config-templates/router-config.json /root/router-gw/router-config.json
    ```
 2. 启动 + 保活：

@@ -1146,19 +1146,23 @@ function breakerSnapshot(): Array<{ key: string; leftMs: number; fails: number }
   return out;
 }
 // ====================================================================
+/** 纯检查：是否已达每分钟限流（不记账！避免筛选候选时把没选中的模型也扣额度） */
 function isRateLimited(pm: PhysicalModel): boolean {
   if (!pm.rateLimitPerMin || pm.rateLimitPerMin <= 0) return false;
   const key = `${pm.provider}/${pm.id}`;
   const now = Date.now();
-  const cutoff = now - 60_000;
-  const recent = (rateBuckets.get(key) ?? []).filter(t => t > cutoff);
-  if (recent.length >= pm.rateLimitPerMin) {
-    rateBuckets.set(key, recent);
-    return true;
-  }
-  recent.push(now);
+  const recent = (rateBuckets.get(key) ?? []).filter(t => t > now - 60_000);
   rateBuckets.set(key, recent);
-  return false;
+  return recent.length >= pm.rateLimitPerMin;
+}
+
+/** 只在模型真正被选中时记一次调用，供 isRateLimited 判定 */
+function recordRateUse(pm: PhysicalModel): void {
+  if (!pm.rateLimitPerMin || pm.rateLimitPerMin <= 0) return;
+  const key = `${pm.provider}/${pm.id}`;
+  const recent = rateBuckets.get(key) ?? [];
+  recent.push(Date.now());
+  rateBuckets.set(key, recent);
 }
 
 /** 检查 disabledUntil：到期自动恢复，未到期则不可选。 */
@@ -1180,9 +1184,11 @@ function isSelectable(pm: PhysicalModel, ctx: ExtensionContext): boolean {
     && isDisabledUntilExpired(pm);
 }
 
-/** 加权随机（weight<=0 或熔断的排除；最近用过的降权；全熔断时兜底不排除，避免整池不可用） */
+/** 加权随机（禁用/权重0/临时禁用/disabledUntil 排除；最近用过的降权；全熔断时兜底不排除，避免整池不可用） */
 function weightedPick(pool: PhysicalModel[], ctx: ExtensionContext): PhysicalModel | null {
-  const inCatalog = pool.filter(pm => pm.enabled && pm.weight > 0 && !!ctx.modelRegistry.find(pm.provider, pm.id));
+  const inCatalog = pool.filter(pm =>
+    pm.enabled && pm.weight > 0 && isDisabledUntilExpired(pm)
+    && !!ctx.modelRegistry.find(pm.provider, pm.id));
   if (!inCatalog.length) return null;
   const notBroken = inCatalog.filter(pm => breakerRemainingMs(pm.provider, pm.id) === 0);
   const base = notBroken.length ? notBroken : inCatalog; // 全熔断时仍给一次机会
@@ -1229,11 +1235,13 @@ function makeRoute(poolName: "free" | "plan") {
       const next = nextAvailable(candidates, req.state?.index ?? -1, ctx);
       if (next) {
         markLastUsed(next.provider, next.id);
+        recordRateUse(next);
         return routeTo(req, ctx, next, pool.indexOf(next));
       }
       const again = weightedPick(candidates, ctx);
       if (!again) throw new Error(`${poolName} 池无可用模型`);
       markLastUsed(again.provider, again.id);
+      recordRateUse(again);
       return routeTo(req, ctx, again, pool.indexOf(again));
     }
     if (req.reason === "continuation") {
@@ -1241,19 +1249,25 @@ function makeRoute(poolName: "free" | "plan") {
       const idx = req.state?.index ?? 0;
       const cur = pool[idx];
       if (cur && isSelectable(cur, ctx) && !recentFailed(cur.provider, cur.id)) {
+        recordRateUse(cur);
         return routeTo(req, ctx, cur, idx);
       }
       const cands = pool.filter(pm => !recentFailed(pm.provider, pm.id));
       const alt = weightedPick(cands.length ? cands : pool, ctx);
       if (alt) {
         markLastUsed(alt.provider, alt.id);
+        recordRateUse(alt);
         return routeTo(req, ctx, alt, pool.indexOf(alt));
       }
-      if (cur && isSelectable(cur, ctx)) return routeTo(req, ctx, cur, idx);
+      if (cur && isSelectable(cur, ctx)) {
+        recordRateUse(cur);
+        return routeTo(req, ctx, cur, idx);
+      }
     }
     const pm = weightedPick(pool, ctx);
     if (!pm) throw new Error(`${poolName} 池无可用模型——检查 enabled/weight`);
     markLastUsed(pm.provider, pm.id);
+    recordRateUse(pm);
     return routeTo(req, ctx, pm, pool.indexOf(pm));
   };
 }

@@ -11,8 +11,10 @@
  * 零依赖：只用 node 内置模块（node 18+ global fetch）。
  */
 import { createServer } from 'node:http';
-import { readFileSync, statSync, writeFileSync, existsSync } from 'node:fs';
+import { readFileSync, statSync, writeFileSync, existsSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
+import { sanitizeToolMessages } from './sanitize-tools.mjs';
+import { wrapChatBody, rescueChannelReject, isChannelReject, identityHeaders } from './channel-wrap.mjs';
 
 const DIR = '/root/router-gw';
 const CONFIG_PATH = join(DIR, 'router-config.json');
@@ -50,6 +52,48 @@ function loadState() {
 function saveState(state) {
   try { writeFileSync(STATE_PATH, JSON.stringify(state, null, 2)); } catch {}
 }
+
+// ---------- 原子写配置（20270101 加固）----------
+// 裸 writeFileSync 覆盖写：写一半进程死 = 配置截断，loadConfig 静默回退空池、路由全死无告警。
+// 改为 tmp+rename：rename 在同文件系统上是原子操作，截断文件永不存在。
+// 串行化：sync / admin / message_end 各自读-改-写，无锁并发会互相覆盖（lost update）。
+const cfgWriteQueue = Promise.resolve();
+function writeConfigAtomic(obj) {
+  const task = cfgWriteQueue.then(() => {
+    const tmp = CONFIG_PATH + '.tmp';
+    writeFileSync(tmp, JSON.stringify(obj, null, 2) + '\n', 'utf8');
+    renameSync(tmp, CONFIG_PATH);
+  });
+  cfgWriteQueue = task.catch(() => {}); // 排队不断链
+  return task;
+}
+
+// ---------- state 定期清理（20270101）----------
+// failures/circuits 只在 key 被挑中/检查时清；recent 只写不删 → state 随「曾用过的不同 key」单调增长。
+// 每 10 分钟清一次：过期 failures/circuits 删除，不在当前池的孤儿 key 删除。
+const STATE_PRUNE_MS = 10 * 60_000;
+function pruneState() {
+  try {
+    const state = JSON.parse(readFileSync(STATE_PATH, 'utf8'));
+    const cfgNow = JSON.parse(readFileSync(CONFIG_PATH, 'utf8'));
+    const valid = new Set(((cfgNow.pool?.entries) || []).map((e) => e.upstream + '/' + e.model));
+    const winMs = (cfgNow.failure?.circuitBreaker?.windowMinutes || 5) * 60000;
+    let removed = 0;
+    for (const k of Object.keys(state.failures || {})) {
+      const f = state.failures[k];
+      if (!valid.has(k) || (f.last && Date.now() - f.last > winMs)) { delete state.failures[k]; removed++; }
+    }
+    for (const k of Object.keys(state.circuits || {})) {
+      const c = state.circuits[k];
+      if (!valid.has(k) || (c.openUntil && Date.now() >= c.openUntil)) { delete state.circuits[k]; removed++; }
+    }
+    for (const k of Object.keys(state.recent || {})) {
+      if (!valid.has(k)) { delete state.recent[k]; removed++; }
+    }
+    if (removed) { saveState(state); log('state_prune', { removed }); }
+  } catch {}
+}
+setInterval(pruneState, STATE_PRUNE_MS);
 
 // ---------- 挑选 ----------
 function keyOf(entry) { return entry.upstream + '/' + entry.model; }
@@ -122,12 +166,33 @@ async function forwardOnce(cfg, entry, body, headers) {
     catch { authHeader = null; }
   }
   const url = up.baseUrl.replace(/\/$/, '') + '/chat/completions';
+  // 渠道闸门身份头：只给 WB 上游加，且下游显式传来的头优先（不覆盖用户配置）
+  const wrapCfg = up.channelWrap || {};
+  const headersOut = wrapCfg.identityHeaders !== false
+    ? { ...identityHeaders(), ...headers }
+    : { ...headers };
   const res = await fetch(url, {
     method: 'POST',
-    headers: { ...headers, ...(authHeader ? { authorization: authHeader } : {}) },
+    headers: { ...headersOut, ...(authHeader ? { authorization: authHeader } : {}) },
     body,
+    signal: AbortSignal.timeout(120000), // 20270101：上游挂死不再永久悬挂（120s 与长流式任务兼容）
   });
   return res;
+}
+
+/** 思考强度适配：每个模型按上游声明的 supportedEfforts 选最近档，不声明则原样透传 */
+const EFFORT_ORDER = ['off', 'none', 'low', 'medium', 'high', 'xhigh', 'max'];
+function normalizeEffort(entry, effort, state, cfg) {
+  const caps = cfg.modelEfforts?.[entry.upstream + '/' + entry.model] || cfg.modelEfforts?.[entry.model];
+  const supported = caps?.supportedEfforts;
+  if (!Array.isArray(supported) || supported.length === 0) return effort; // 未知模型：原样透传，沿用能力 400 换模型
+  if (supported.includes(effort)) return effort;
+  const idx = EFFORT_ORDER.indexOf(effort);
+  if (idx < 0) return supported.includes(caps.defaultEffort) ? caps.defaultEffort : supported[0];
+  // 优先向下取最近可用档（避免意外更贵/更长思考），其次向上
+  for (let i = idx - 1; i >= 0; i--) if (supported.includes(EFFORT_ORDER[i])) return EFFORT_ORDER[i];
+  for (let i = idx + 1; i < EFFORT_ORDER.length; i++) if (supported.includes(EFFORT_ORDER[i])) return EFFORT_ORDER[i];
+  return supported[0];
 }
 
 /** 可重试的状态码（与 pi-route 的可重试错误一致） */
@@ -141,9 +206,16 @@ const server = createServer(async (req, res) => {
     // GET /v1/models —— 假模型 + 池内启用的具体模型（面板里都能选）
     if (req.method === 'GET' && url.pathname === '/v1/models') {
       const vm = cfg.pool?.virtualModel || 'router/auto';
-      const data = [{ id: vm, object: 'model', owned_by: 'router-gw' }];
+      const allEfforts = [...new Set(Object.values(cfg.modelEfforts || {}).flatMap((c) => c?.supportedEfforts || []))];
+      const effortCard = (id) => {
+        const caps = cfg.modelEfforts?.[id];
+        if (!caps?.supportedEfforts?.length && id !== vm) return {};
+        const supported = id === vm ? (allEfforts.length ? allEfforts : ['high']) : caps.supportedEfforts;
+        return { reasoning_efforts: supported, ...(caps?.defaultEffort ? { default_reasoning_effort: caps.defaultEffort } : {}) };
+      };
+      const data = [{ id: vm, object: 'model', owned_by: 'router-gw', ...effortCard(vm) }];
       for (const e of cfg.pool?.entries || []) {
-        if (e.enabled !== false) data.push({ id: e.model, object: 'model', owned_by: 'router-gw' });
+        if (e.enabled !== false) data.push({ id: e.model, object: 'model', owned_by: 'router-gw', ...effortCard(e.model) });
       }
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end(JSON.stringify({ object: 'list', data }));
@@ -178,7 +250,7 @@ const server = createServer(async (req, res) => {
     if (req.method === 'GET' && url.pathname === '/admin') {
       const state = loadState();
       const now = Date.now();
-      const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); // 20270101：单引号也要转义，否则模型名含 ' 可破 onclick JS
       const entries = cfg.pool?.entries || [];
       // 仅显示排序：已启用排在前面（保持各自原相对顺序）；禁用后自动回到原位置。不写回配置、不影响轮换。
       const sortedRows = entries.map((e, idx) => ({ e, idx })).sort((a, b) =>
@@ -365,7 +437,7 @@ document.getElementById('up').onchange = function(){
         const e = findEntry(body.upstream, body.model);
         if (!e) { res.writeHead(404, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error: 'entry not found' })); return; }
         e.enabled = e.enabled === false;
-        writeFileSync(CONFIG_PATH, JSON.stringify(cfg0, null, 2) + '\n');
+        await writeConfigAtomic(cfg0);
         log('admin_toggle', { model: keyOf(e), enabled: e.enabled });
         res.writeHead(200, { 'content-type': 'application/json' }); res.end('{}');
         return;
@@ -379,7 +451,7 @@ document.getElementById('up').onchange = function(){
           const e = map.get(k);
           if (e && Number.isFinite(Number(w))) { e.weight = Math.max(0, Number(w)); n++; }
         }
-        writeFileSync(CONFIG_PATH, JSON.stringify(cfg0, null, 2) + '\n');
+        await writeConfigAtomic(cfg0);
         log('admin_weights', { changed: n });
         res.writeHead(200, { 'content-type': 'application/json' }); res.end('{}');
         return;
@@ -394,7 +466,7 @@ document.getElementById('up').onchange = function(){
           cfg0.pool.entries.push({ upstream: body.upstream, model: body.model, enabled: true, weight: Number(body.weight) || 80 });
           log('admin_add', { model: body.upstream + '/' + body.model });
         }
-        writeFileSync(CONFIG_PATH, JSON.stringify(cfg0, null, 2) + '\n');
+        await writeConfigAtomic(cfg0);
         res.writeHead(200, { 'content-type': 'application/json' }); res.end('{}');
         return;
       }
@@ -412,7 +484,10 @@ document.getElementById('up').onchange = function(){
         if (!baseUrl) { res.writeHead(400, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error: 'channel has no openai endpoint' })); return; }
         const ups = cfg0.upstreams || (cfg0.upstreams = []);
         const existUp = ups.find((u) => u.baseUrl === baseUrl);
-        const upId = existUp ? existUp.id : ch.id;
+        // 20270101：id 也要查重——dsh-go 通道 id 与已有 upstream 同名但端点不同时，
+        // 直接 push 会造出两个同 id 条目，upstreamOf 的 find 取第一个 → 转发到错误端点
+        const idTaken = (id) => ups.some((u) => u.id === id && u !== existUp);
+        const upId = existUp ? existUp.id : (idTaken(ch.id) ? baseUrl.replace(/^https?:\/\//, '').replace(/\/+$/, '').replace(/[^\w.-]/g, '_') + '@' + Date.now() : ch.id);
         if (!existUp) ups.push({ id: upId, baseUrl, auth: { type: 'bearer', token: body.upToken || '' } });
         const added = [], updated = [];
         for (const m of body.models || []) {
@@ -425,7 +500,7 @@ document.getElementById('up').onchange = function(){
             added.push(upId + '/' + m.model);
           }
         }
-        writeFileSync(CONFIG_PATH, JSON.stringify(cfg0, null, 2) + '\n');
+        await writeConfigAtomic(cfg0);
         log('admin_import_dshgo', { channel: ch.id, added, updated });
         res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ added, updated }));
         return;
@@ -436,9 +511,7 @@ document.getElementById('up').onchange = function(){
 
     // POST /sync-models —— 拉上游模型清单，新模型默认 enabled=false weight=80
     if (req.method === 'POST' && url.pathname === '/sync-models') {
-      const state = loadState();
-      const now = Date.now();
-      const seen = new Set();
+      const errors = [];
       const added = [];
       for (const up of cfg.upstreams || []) {
         let authHeader = null;
@@ -454,28 +527,30 @@ document.getElementById('up').onchange = function(){
               const mj = await mres.json();
               ids.push(...(mj.data || []).map((m) => m.id).filter(Boolean));
             } else if (p === '/models') {
-              added.push({ upstream: up.id, error: 'models http ' + mres.status });
+              errors.push({ upstream: up.id, error: 'models http ' + mres.status });
             }
-          } catch (e) { if (p === '/models') added.push({ upstream: up.id, error: String(e) }); }
+          } catch (e) { if (p === '/models') errors.push({ upstream: up.id, error: String(e) }); }
         }
         ids = [...new Set(ids)];
-        for (const id of ids) {
-          seen.add(up.id + '/' + id);
-          const exists = (cfg.pool?.entries || []).some((e) => e.upstream === up.id && e.model === id);
-          if (!exists) {
-            cfg.pool.entries.push({ upstream: up.id, model: id, enabled: false, weight: 80 });
-            added.push({ upstream: up.id, model: id, defaultEnabled: false });
-          }
-        }
+        for (const id of ids) added.push({ upstream: up.id, model: id });
       }
-      // 回写配置（保留其它字段），状态文件不动
-      const old = JSON.parse(readFileSync(CONFIG_PATH, 'utf8'));
-      old.pool = cfg.pool;
-      writeFileSync(CONFIG_PATH, JSON.stringify(old, null, 2) + '\n');
+      // 合并式写回：读一份全新的配置，只把新增条目按 up+model 去重并入，
+      // 不整体替换 pool——避免回滚 sync 期间 admin 面板对权重/开关的改动（读改写竞态）。
+      const fresh = JSON.parse(readFileSync(CONFIG_PATH, 'utf8'));
+      const pool = fresh.pool ?? (fresh.pool = {});
+      const entries = pool.entries ?? (pool.entries = []);
+      const have = new Set(entries.map((e) => e.upstream + '/' + e.model));
+      const reallyAdded = [];
+      for (const a of added) {
+        if (have.has(a.upstream + '/' + a.model)) continue;
+        entries.push({ upstream: a.upstream, model: a.model, enabled: false, weight: 80 });
+        reallyAdded.push(a);
+      }
+      await writeConfigAtomic(fresh);
       cfgCache = null; loadConfig(true);
-      log('sync_models', { added: added.length, details: added.slice(0, 50) });
+      log('sync_models', { added: reallyAdded.length, errors: errors.length, details: reallyAdded.slice(0, 50) });
       res.writeHead(200, { 'content-type': 'application/json' });
-      res.end(JSON.stringify({ added: added.length, items: added }));
+      res.end(JSON.stringify({ added: reallyAdded.length, items: reallyAdded, errors }));
       return;
     }
 
@@ -483,9 +558,33 @@ document.getElementById('up').onchange = function(){
     if (req.method === 'POST' && url.pathname === '/v1/chat/completions') {
       const chunks = [];
       for await (const c of req) chunks.push(c);
-      const body = Buffer.concat(chunks);
+      let body = Buffer.concat(chunks);
       let isStream = false;
-      try { isStream = JSON.parse(body.toString('utf8')).stream === true; } catch { /* body 解析不了按非流处理，上游会正常拒 */ }
+      let requestedEffort = null;
+      // agent适配：清洗 tool_calls / tool 配对断序、缺失与孤儿结果，防上游 11148 (tool_call_sequence_broken)
+      try {
+        const parsedBody = JSON.parse(body.toString('utf8'));
+        isStream = parsedBody.stream === true;
+        requestedEffort = typeof parsedBody.reasoning_effort === 'string' ? parsedBody.reasoning_effort
+          : (typeof parsedBody.reasoning?.effort === 'string' ? parsedBody.reasoning.effort : null);
+        const sanitized = sanitizeToolMessages(parsedBody.messages);
+        if (sanitized.changed) {
+          const beforeCount = Array.isArray(parsedBody.messages) ? parsedBody.messages.length : 0;
+          parsedBody.messages = sanitized.messages;
+          body = Buffer.from(JSON.stringify(parsedBody), 'utf8');
+          log('sanitize_tools', { fixes: sanitized.fixes, msgCountBefore: beforeCount, msgCountAfter: sanitized.messages.length });
+        }
+      } catch { /* body 解析不了按原样转发，上游会正常拒 */ }
+      // 请求包装（11128 渠道闸门）：独立于 dsh-go/WB 插件，发前确定性改写，
+      // 只对本路由的上游生效；升级后从配置热加载开关，可随时关掉对比
+      const wrapCfg = (cfg.upstreams || []).find((u) => u.channelWrap)?.channelWrap || {};
+      if (wrapCfg.enabled !== false) {
+        const wrapped = wrapChatBody(body, wrapCfg);
+        if (wrapped.changed) {
+          body = wrapped.body;
+          log('channel_wrap', { transforms: wrapped.transforms });
+        }
+      }
       const state = loadState();
       const now = Date.now();
       const vm = cfg.pool?.virtualModel || 'router/auto';
@@ -522,9 +621,27 @@ document.getElementById('up').onchange = function(){
         if (!chosen) break;
         const k = keyOf(chosen);
         state.recent[k] = Date.now();
-        log('pick', { model: k, attempt, mode: cfg.pool?.mode });
+        // 每轮按实际选中的模型重写思考强度字段；下游改一次强度即可立即生效，无需换会话/换模型
+        let attemptBody = body;
+        if (requestedEffort) {
+          try {
+            const pb = JSON.parse(body.toString('utf8'));
+            const effort = normalizeEffort(chosen, requestedEffort, state, cfg);
+            if (effort) {
+              if (typeof pb.reasoning_effort === 'string') pb.reasoning_effort = effort;
+              if (pb.reasoning && typeof pb.reasoning.effort === 'string') pb.reasoning.effort = effort;
+              if (effort !== requestedEffort) log('effort_adapt', { model: k, from: requestedEffort, to: effort });
+            } else {
+              delete pb.reasoning_effort;
+              if (pb.reasoning && typeof pb.reasoning === 'object') delete pb.reasoning.effort;
+              log('effort_strip', { model: k, from: requestedEffort });
+            }
+            attemptBody = Buffer.from(JSON.stringify(pb), 'utf8');
+          } catch { /* 解析失败原样转发 */ }
+        }
+        log('pick', { model: k, attempt, mode: cfg.pool?.mode, effort: requestedEffort });
         try {
-          const rres = await forwardOnce(cfg, chosen, body, { 'content-type': 'application/json' });
+          let rres = await forwardOnce(cfg, chosen, attemptBody, { 'content-type': 'application/json' });
           if (retryableStatus(rres.status)) {
             recordFailure(state, cfg, chosen, Date.now());
             lastErr = { status: rres.status, model: k };
@@ -543,12 +660,44 @@ document.getElementById('up').onchange = function(){
               available = available.filter((e) => keyOf(e) !== k); // 池内换下一个
               continue;
             }
-            // 其余非重试错误（4xx 等）：原样回给下游，不算失败、不换模型
-            res.writeHead(rres.status, { 'content-type': rres.headers.get('content-type') || 'application/json' });
-            res.end(text);
-            log('passthrough_error', { model: k, status: rres.status });
-            saveState(state);
-            return;
+            // 11128 渠道闸门拒绝：不换模型、不回传错误，在本地按救援阶梯改 body 重试
+            if (wrapCfg.enabled !== false && isChannelReject(rres.status, text) && !downstreamStarted) {
+              let rescuedBody = null;
+              let rung = 0;
+              for (; rung < 2; rung += 1) {
+                rescuedBody = rescueChannelReject(attemptBody, rung);
+                if (!rescuedBody) continue;
+                const rr = await forwardOnce(cfg, chosen, rescuedBody, { 'content-type': 'application/json' });
+                if (rr.ok) {
+                  rres = rr;
+                  log('channel_rescue_ok', { model: k, rung });
+                  break;
+                }
+                const rtext = await rr.text();
+                if (!isChannelReject(rr.status, rtext)) {
+                  res.writeHead(rr.status, { 'content-type': rr.headers.get('content-type') || 'application/json' });
+                  res.end(rtext);
+                  log('channel_rescue_other', { model: k, rung, status: rr.status });
+                  saveState(state);
+                  return;
+                }
+                log('channel_rescue_fail', { model: k, rung });
+              }
+              if (!rres.ok) {
+                res.writeHead(rres.status, { 'content-type': rres.headers.get('content-type') || 'application/json' });
+                res.end(text);
+                log('passthrough_error', { model: k, status: rres.status, channel_reject: true });
+                saveState(state);
+                return;
+              }
+            } else {
+              // 其余非重试错误（4xx 等）：原样回给下游，不算失败、不换模型
+              res.writeHead(rres.status, { 'content-type': rres.headers.get('content-type') || 'application/json' });
+              res.end(text);
+              log('passthrough_error', { model: k, status: rres.status });
+              saveState(state);
+              return;
+            }
           }
           // 成功
           recordSuccess(state, chosen);
