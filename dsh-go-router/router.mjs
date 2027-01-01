@@ -621,22 +621,30 @@ document.getElementById('up').onchange = function(){
         if (!chosen) break;
         const k = keyOf(chosen);
         state.recent[k] = Date.now();
-        // 每轮按实际选中的模型重写思考强度字段；下游改一次强度即可立即生效，无需换会话/换模型
+        // 每轮按实际选中的模型重写 body.model + 思考强度字段。
+        // 20270101 修：此前从未改写 model——桥收到的是请求原文 router/auto，桥把它当模型名
+        // 先打一次上游（必失败）再落到桥自己的 FREE_MODELS 兜底池，路由的权重/熔断/冷却全被绕过。
+        // 现在把 model 改成选中条目的全名（带 global: 前缀，桥的 regionOf 靠前缀分区）。
         let attemptBody = body;
-        if (requestedEffort) {
+        {
           try {
             const pb = JSON.parse(body.toString('utf8'));
-            const effort = normalizeEffort(chosen, requestedEffort, state, cfg);
-            if (effort) {
-              if (typeof pb.reasoning_effort === 'string') pb.reasoning_effort = effort;
-              if (pb.reasoning && typeof pb.reasoning.effort === 'string') pb.reasoning.effort = effort;
-              if (effort !== requestedEffort) log('effort_adapt', { model: k, from: requestedEffort, to: effort });
-            } else {
-              delete pb.reasoning_effort;
-              if (pb.reasoning && typeof pb.reasoning === 'object') delete pb.reasoning.effort;
-              log('effort_strip', { model: k, from: requestedEffort });
+            if (typeof pb === 'object' && pb !== null && !Array.isArray(pb)) {
+              pb.model = chosen.model;
+              if (requestedEffort) {
+                const effort = normalizeEffort(chosen, requestedEffort, state, cfg);
+                if (effort) {
+                  if (typeof pb.reasoning_effort === 'string') pb.reasoning_effort = effort;
+                  if (pb.reasoning && typeof pb.reasoning.effort === 'string') pb.reasoning.effort = effort;
+                  if (effort !== requestedEffort) log('effort_adapt', { model: k, from: requestedEffort, to: effort });
+                } else {
+                  delete pb.reasoning_effort;
+                  if (pb.reasoning && typeof pb.reasoning === 'object') delete pb.reasoning.effort;
+                  log('effort_strip', { model: k, from: requestedEffort });
+                }
+              }
+              attemptBody = Buffer.from(JSON.stringify(pb), 'utf8');
             }
-            attemptBody = Buffer.from(JSON.stringify(pb), 'utf8');
           } catch { /* 解析失败原样转发 */ }
         }
         log('pick', { model: k, attempt, mode: cfg.pool?.mode, effort: requestedEffort });
@@ -644,8 +652,11 @@ document.getElementById('up').onchange = function(){
           let rres = await forwardOnce(cfg, chosen, attemptBody, { 'content-type': 'application/json' });
           if (retryableStatus(rres.status)) {
             recordFailure(state, cfg, chosen, Date.now());
-            lastErr = { status: rres.status, model: k };
-            log('switch', { from: k, reason: 'http ' + rres.status, attempt });
+            // 20270101：记录上游错误响应体摘要（此前只看状态码，502 的真实原因全丢）
+            let errBody = '';
+            try { errBody = (await rres.text()).replace(/\s+/g, ' ').slice(0, 300); } catch {}
+            lastErr = { status: rres.status, model: k, body: errBody };
+            log('switch', { from: k, reason: 'http ' + rres.status, attempt, body: errBody });
             available = available.filter((e) => keyOf(e) !== k); // 池内换下一个
             continue;
           }
