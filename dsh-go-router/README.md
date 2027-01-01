@@ -1,5 +1,7 @@
-# 派路由（dsh-go 适配版）— 独立模型轮换网关
+# 派路由（dsh-go 适配版）— 独立模型轮换网关（v2）
 
+> 仓库：[wwzwy/pi-route](https://github.com/wwzwy/pi-route) · 另一分支 [`main`](https://github.com/wwzwy/pi-route/tree/main) 是 Pi 扩展版 **pi-route-pool**（双池 `/route-config`）。
+>
 > 本分支按 `wwzwy/pi-route`（pi-route-pool v1.4.3）的行为语义，适配到 **dsh-go** 环境。
 > 只借鉴语义，不搬原仓库代码；整套进程独立运行，与 dsh-go / WorkBuddy 桥零代码依赖。
 > 对应工作区记录：`progress/room-341cy-独立模型路由网关交接文档-20261227.md`。
