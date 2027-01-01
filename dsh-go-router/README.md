@@ -93,3 +93,16 @@ agent（如反重力 agy）→ dsh-go 网关（只是「路」，不挑模型）
 - 仅支持 OpenAI 兼容上游；Anthropic 协议需转译（v2）。
 - 密钥（远程通道导入时）以明文存 `router-config.json`（本机 600 权限），不要提交含真实密钥的配置文件。
 - 响应 `model` 字段改写为 `router/auto` 是设计如此，界面不会显示真实模型名。
+
+## 版本历史
+
+| 版本 | 日期 | 说明 |
+|---|---|---|
+| [v2.1.0](https://github.com/wwzwy/pi-route/releases/tag/v2.1.0) | 2027-01-01 | 修复 `body.model` 未改写导致上游 502 与选择绕过（路由权重/熔断/冷却真正生效）；`switch` 日志记录上游错误响应体摘要 |
+| [v2.0.0](https://github.com/wwzwy/pi-route/releases/tag/v2.0.0) | 2027-01-01 | 部署版同步：配置原子写/串行写队列、sync 合并式写回、fetch 120s 超时、state 定期清理；新增 `channel-wrap.mjs`（11128 渠道闸门）与 `sanitize-tools.mjs`（11148 工具消息清洗）；双守看门狗（路由 + WB 桥）；思考强度适配 |
+| [v1.0.0](https://github.com/wwzwy/pi-route/releases/tag/v1.0.0) | 2026-12-27 | 首个版本：单池 `router/auto` 加权轮换、熔断、60s 跳板、SSE 透传、`/admin` 面板、`/admin/dshgo` 导入、看门狗 |
+
+旧版本可以在 GitHub 的 Tags / Releases 页面找到（切换 branch 或 checkout 对应 tag 即可查看当时代码）：
+`git checkout v2.0.0` 或网页打开 `https://github.com/wwzwy/pi-route/tree/v2.0.0/dsh-go-router`。
+
+当前部署版本：**v2.1.0**（`/root/router-gw/` 与 `dsh-go-router` 分支最新提交一致）。
