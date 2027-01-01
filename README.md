@@ -1,3 +1,14 @@
+# pi-route — 模型权重路由系列
+
+> **本仓库有两个分支，对应两套独立实现**：
+>
+> | 分支 | 名称 | 面向 | 说明 |
+> |---|---|---|---|
+> | `main`（当前） | **pi-route-pool** v1.4.3 | Pi coding agent 扩展 | 双池（免费/积分）加权路由，`/route-config` 单一入口管理 |
+> | [`dsh-go-router`](https://github.com/wwzwy/pi-route/tree/dsh-go-router) | **派路由** v2 | dsh-go 独立网关 | 单池 `router/auto` 加权轮换网关（127.0.0.1:40124），含渠道闸门适配、工具消息清洗、思考强度适配、双守看门狗，沿用 pi-route 行为语义但零代码依赖 |
+>
+> 想看 dsh-go 那套（独立 Node 网关），请切到 `dsh-go-router` 分支；下面内容是 `main` 分支的 Pi 扩展。
+
 # pi-route-pool — Pi 额度池路由系统
 
 **先用大白话说清它是什么**：它不是「自动判断该花免费还是花积分」的调度器，
